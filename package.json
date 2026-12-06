@@ -1,0 +1,47 @@
+{
+  "name": "liuguang-browser",
+  "version": "1.3.0",
+  "description": "流光浏览器 - 简洁美观的 Windows 桌面浏览器",
+  "main": "./out/main/index.js",
+  "author": "Liuguang",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "dev": "node scripts/copy-pdfjs-assets.mjs && electron-vite dev",
+    "build": "node scripts/copy-pdfjs-assets.mjs && electron-vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "dist:installer": "npm run build && electron-builder --win nsis --x64",
+    "dist:dir": "npm run build && electron-builder --win dir --x64",
+    "dist": "npm run dist:installer && node scripts/make-portable.mjs",
+    "portable": "npm run dist:dir && node scripts/make-portable.mjs",
+    "icon": "node scripts/make-icon.mjs",
+    "verify": "node scripts/verify-build.mjs"
+  },
+  "dependencies": {
+    "fflate": "^0.8.3",
+    "lucide-react": "^1.87.0",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.5.438",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@resvg/resvg-js": "^2.6.2",
+    "@types/node": "^24.0.0",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "7zip-bin": "^5.2.0",
+    "electron": "45.6.0",
+    "electron-builder": "26.18.0",
+    "electron-vite": "6.0.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8",
+    "vitest": "^4.1.12"
+  }
+}

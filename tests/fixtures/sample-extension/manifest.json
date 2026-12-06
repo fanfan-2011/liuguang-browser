@@ -1,0 +1,54 @@
+{
+  "manifest_version": 3,
+  "name": "流光测试扩展",
+  "version": "1.0.0",
+  "description": "用于验证导入、内容脚本、弹出页与快捷键的本地测试扩展。",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "流光测试扩展",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "128": "icon.png"
+    }
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+Y"
+      },
+      "description": "打开测试扩展"
+    },
+    "test-command": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+U"
+      },
+      "description": "测试自定义命令"
+    }
+  },
+  "icons": {
+    "128": "icon.png"
+  }
+}
