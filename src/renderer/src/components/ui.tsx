@@ -70,15 +70,29 @@ export function SettingRow({
   )
 }
 
-export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (value: boolean) => void; label: string }) {
+export function Switch({
+  checked,
+  onChange,
+  label,
+  disabled = false
+}: {
+  checked: boolean
+  onChange: (value: boolean) => void
+  label: string
+  disabled?: boolean
+}) {
   return (
     <button
       type="button"
-      className={'switch' + (checked ? ' is-on' : '')}
+      className={'switch' + (checked ? ' is-on' : '') + (disabled ? ' is-disabled' : '')}
       role="switch"
       aria-checked={checked}
+      aria-disabled={disabled}
       aria-label={label}
-      onClick={() => onChange(!checked)}
+      disabled={disabled}
+      onClick={() => {
+        if (!disabled) onChange(!checked)
+      }}
     >
       <span className="switch-thumb" />
     </button>

@@ -16,7 +16,14 @@ import {
   ShieldCheck,
   Trash2
 } from 'lucide-react'
-import type { Accent, SearchEngineId, ThemeSetting } from '@shared/types'
+import type {
+  Accent,
+  LoginRecordSite,
+  LoginRecordStatus,
+  SearchEngineId,
+  ThemeSetting
+} from '@shared/types'
+import { formatDate } from '@shared/format'
 import { ACCENTS } from '@shared/theme'
 import { SEARCH_ENGINES } from '@shared/search'
 import {
@@ -31,10 +38,87 @@ export function SettingsPage() {
   const { settings, appInfo, activeTab, updateSettings, chooseDirectory, confirm, privacyClear, toast, openExternal, extensions, openInternal } = useBrowser()
   const [homepage, setHomepage] = useState(settings.homepage)
   const [customSearch, setCustomSearch] = useState(settings.customSearchUrl)
+  const [loginStatus, setLoginStatus] = useState<LoginRecordStatus | null>(null)
+  const [loginSites, setLoginSites] = useState<LoginRecordSite[]>([])
+  const [loginBusy, setLoginBusy] = useState(false)
   const systemTranslateTarget = resolveTranslateTarget(TRANSLATE_FOLLOW_SYSTEM, appInfo?.locale)
 
   useEffect(() => setHomepage(settings.homepage), [settings.homepage])
   useEffect(() => setCustomSearch(settings.customSearchUrl), [settings.customSearchUrl])
+
+  const refreshLoginRecords = async () => {
+    try {
+      const [status, sites] = await Promise.all([
+        window.liuguang.loginRecords.status(),
+        window.liuguang.loginRecords.list()
+      ])
+      setLoginStatus(status)
+      setLoginSites(sites)
+    } catch {
+      toast('读取登录记录失败')
+    }
+  }
+
+  useEffect(() => {
+    void refreshLoginRecords()
+  }, [])
+
+  const toggleLoginRecords = async (enabled: boolean) => {
+    setLoginBusy(true)
+    try {
+      await updateSettings({ loginRecordsEnabled: enabled })
+      await refreshLoginRecords()
+      toast(enabled ? '已开启登录记录' : '已关闭登录记录')
+    } catch {
+      toast('设置失败')
+    } finally {
+      setLoginBusy(false)
+    }
+  }
+
+  const removeLoginSite = async (site: string) => {
+    const ok = await confirm({
+      title: '删除登录记录',
+      message: '将从便携版登录记录中删除 ' + site + '。当前浏览器里已登录的网站不会被退出。',
+      confirmLabel: '删除',
+      danger: true
+    })
+    if (!ok) return
+    setLoginBusy(true)
+    try {
+      await window.liuguang.loginRecords.remove(site)
+      await refreshLoginRecords()
+      toast('已删除登录记录')
+    } catch {
+      toast('删除失败')
+    } finally {
+      setLoginBusy(false)
+    }
+  }
+
+  const clearLoginRecords = async () => {
+    const ok = await confirm({
+      title: '清除全部登录记录',
+      message: '便携版 Data 文件夹中的登录记录会被清空。当前浏览器里已登录的网站不会被退出。',
+      confirmLabel: '清除',
+      danger: true
+    })
+    if (!ok) return
+    setLoginBusy(true)
+    try {
+      await window.liuguang.loginRecords.clear()
+      await refreshLoginRecords()
+      toast('已清除登录记录')
+    } catch {
+      toast('清除失败')
+    } finally {
+      setLoginBusy(false)
+    }
+  }
+
+  const loginPortable = loginStatus?.portable ?? appInfo?.portable ?? false
+  const loginEnabled = loginStatus?.enabled ?? settings.loginRecordsEnabled
+  const loginUpdatedAt = loginStatus?.updatedAt ? formatDate(loginStatus.updatedAt) : '—'
 
   const chooseDir = async () => {
     const dir = await chooseDirectory('选择下载文件夹')
@@ -73,6 +157,7 @@ export function SettingsPage() {
       translateEnabled: true,
       translateTarget: TRANSLATE_FOLLOW_SYSTEM,
       downloadsButtonVisible: true,
+      loginRecordsEnabled: true,
       clearOnExit: { history: false, cookies: false, cache: false }
     })
     toast('已恢复默认设置')
@@ -95,6 +180,7 @@ export function SettingsPage() {
             <a href="#settings-startup">启动与主页</a>
             <a href="#settings-downloads">下载</a>
             <a href="#settings-passwords">密码</a>
+            <a href="#settings-login-records">登录记录</a>
             <a href="#settings-translate">翻译</a>
             <a href="#settings-pdf">PDF 阅读器</a>
             <a href="#settings-passkey">通行密钥</a>
@@ -286,6 +372,90 @@ export function SettingsPage() {
                   ))}
                 </div>
               )}
+            </SectionCard>
+
+            <SectionCard
+              title="登录记录"
+              description={
+                loginPortable
+                  ? '加密保存网站的登录状态，复制 Data 文件夹到新电脑后可继续登录。'
+                  : '仅便携版支持跨电脑恢复登录；安装版的数据与当前 Windows 账户绑定。'
+              }
+            >
+              <div id="settings-login-records" className="anchor-target" />
+              <SettingRow
+                title="保存登录记录"
+                description={
+                  loginPortable
+                    ? '记录 Cookie（包括 HttpOnly、会话和第三方 Cookie），并在启动时恢复。'
+                    : '安装版暂不支持此功能。'
+                }
+              >
+                <Switch
+                  checked={loginEnabled}
+                  disabled={!loginPortable || loginBusy}
+                  label="保存登录记录"
+                  onChange={(value) => void toggleLoginRecords(value)}
+                />
+              </SettingRow>
+              {loginPortable && loginEnabled && (
+                <>
+                  <div className="login-records-summary">
+                    <span>
+                      {loginStatus
+                        ? loginStatus.siteCount + ' 个站点 · ' + loginStatus.cookieCount + ' 条 Cookie · ' + loginStatus.sessionCount + ' 个会话'
+                        : '正在读取登录记录…'}
+                    </span>
+                    <span>更新于 {loginUpdatedAt}</span>
+                  </div>
+                  {loginStatus?.lastError && (
+                    <div className="setting-hint is-error">{loginStatus.lastError}</div>
+                  )}
+                  {loginSites.length > 0 ? (
+                    <div className="login-record-list">
+                      {loginSites.map((site) => (
+                        <div className="login-record-row" key={site.site}>
+                          <div className="login-record-main">
+                            <div className="login-record-site">{site.site}</div>
+                            <div className="login-record-meta">
+                              {site.cookieCount} 条 Cookie
+                              {site.sessionCount > 0 ? ' · ' + site.sessionCount + ' 个会话' : ''}
+                              {' · ' + formatDate(site.updatedAt)}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            className="text-button"
+                            disabled={loginBusy}
+                            onClick={() => void removeLoginSite(site.site)}
+                          >
+                            删除
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="setting-hint">
+                      <ShieldCheck size={14} /> 还没有登录记录。打开并登录网站后会自动记录。
+                    </div>
+                  )}
+                  {loginSites.length > 0 && (
+                    <div className="login-records-actions">
+                      <button
+                        type="button"
+                        className="danger-button"
+                        disabled={loginBusy}
+                        onClick={() => void clearLoginRecords()}
+                      >
+                        <Trash2 size={14} /> 清除全部登录记录
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+              <div className="setting-hint">
+                <KeyRound size={14} /> 记录使用 AES-256-GCM 加密，密钥与密文都放在 Data 文件夹，不会上传；复制整个 Data 文件夹即可在新电脑恢复。请勿把 Data 文件夹交给不信任的人。
+              </div>
             </SectionCard>
 
             <SectionCard title="翻译" description="使用必应翻译把外语网页和选中文字翻译为你的语言。">

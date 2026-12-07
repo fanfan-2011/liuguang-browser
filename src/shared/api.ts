@@ -11,6 +11,8 @@ import type {
   HistoryQuery,
   HistoryRange,
   HistoryResult,
+  LoginRecordSite,
+  LoginRecordStatus,
   PasswordInput,
   PasswordPublic,
   PasswordVaultStatus,
@@ -89,6 +91,12 @@ export interface LiuguangApi {
     deleteFile(id: string): Promise<void>
     clear(): Promise<void>
     onChanged(cb: (event: DownloadEvent) => void): Unsubscribe
+  }
+  loginRecords: {
+    status(): Promise<LoginRecordStatus>
+    list(): Promise<LoginRecordSite[]>
+    remove(site: string): Promise<LoginRecordStatus>
+    clear(): Promise<LoginRecordStatus>
   }
   passwords: {
     list(): Promise<PasswordPublic[]>

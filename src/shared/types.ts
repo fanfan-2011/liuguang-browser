@@ -35,6 +35,7 @@ export interface Settings {
   translateTarget: string
   downloadsButtonVisible: boolean
   pdfOpenInViewer: boolean
+  loginRecordsEnabled: boolean
 }
 
 export interface BookmarkNode {
@@ -101,6 +102,24 @@ export interface PasswordVaultStatus {
   unlocked: boolean
   legacyCount: number
   storagePath: string
+}
+
+export interface LoginRecordSite {
+  site: string
+  cookieCount: number
+  sessionCount: number
+  updatedAt: number
+}
+
+export interface LoginRecordStatus {
+  portable: boolean
+  enabled: boolean
+  siteCount: number
+  cookieCount: number
+  sessionCount: number
+  updatedAt: number
+  storagePath: string
+  lastError: string | null
 }
 
 export interface SiteInfo {

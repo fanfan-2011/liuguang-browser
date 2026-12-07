@@ -27,7 +27,8 @@ export function defaultSettings(downloadsDir: string): Settings {
     translateEnabled: true,
     translateTarget: TRANSLATE_FOLLOW_SYSTEM,
     downloadsButtonVisible: true,
-    pdfOpenInViewer: true
+    pdfOpenInViewer: true,
+    loginRecordsEnabled: true
   }
 }
 
@@ -66,6 +67,7 @@ export class SettingsStore extends JsonStore<Settings> {
         : TRANSLATE_FOLLOW_SYSTEM
     s.downloadsButtonVisible = Boolean(s.downloadsButtonVisible)
     s.pdfOpenInViewer = s.pdfOpenInViewer !== false
+    s.loginRecordsEnabled = s.loginRecordsEnabled !== false
     s.clearOnExit = {
       history: Boolean(s.clearOnExit?.history),
       cookies: Boolean(s.clearOnExit?.cookies),
@@ -97,7 +99,8 @@ export class SettingsStore extends JsonStore<Settings> {
       'translateEnabled',
       'translateTarget',
       'downloadsButtonVisible',
-      'pdfOpenInViewer'
+      'pdfOpenInViewer',
+      'loginRecordsEnabled'
     ]
     const next: Settings = { ...this.data }
     for (const key of allowed) {

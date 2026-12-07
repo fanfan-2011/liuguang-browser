@@ -53,6 +53,7 @@ import { buildPdfInternalUrl, isLocalPdfPath, isPdfUrl, parsePdfInternalUrl, pdf
 import { BookmarksStore } from './stores/bookmarks'
 import { DownloadsStore } from './stores/downloads'
 import { HistoryStore } from './stores/history'
+import { LoginRecordsStore } from './stores/login-records'
 import { PasswordsStore } from './stores/passwords'
 import { PermissionsStore } from './stores/permissions'
 import { SessionStore } from './stores/session'
@@ -71,6 +72,7 @@ interface Stores {
   history: HistoryStore
   downloads: DownloadsStore
   passwords: PasswordsStore
+  loginRecords: LoginRecordsStore
   permissions: PermissionsStore
   session: SessionStore
   extensions: ExtensionStore
@@ -101,7 +103,7 @@ function prepareDataDirectory(): { portable: boolean; dir: string; error?: strin
     const dir = resolve(override.trim())
     mkdirSync(dir, { recursive: true })
     app.setPath('userData', dir)
-    return { portable: false, dir }
+    return { portable: process.env.LIUGUANG_PORTABLE === '1', dir }
   }
   let portable = false
   let portableError = ''
@@ -767,11 +769,13 @@ async function printPdfHtml(input: PdfPrintInput): Promise<PdfPrintResult> {
 
 function registerIpc(): void {
   if (!stores || !ses) return
+  const currentSession = ses
   const settingsStore = stores.settings
   const bookmarkStore = stores.bookmarks
   const historyStore = stores.history
   const downloadStore = stores.downloads
   const passwordStore = stores.passwords
+  const loginRecordStore = stores.loginRecords
   const permissionStore = stores.permissions
   const sessionStore = stores.session
 
@@ -849,6 +853,7 @@ function registerIpc(): void {
     }
     if (kind === 'cookies' || kind === 'all') {
       await ses.clearStorageData({ storages: ['cookies'] })
+      await stores.loginRecords.clear()
     }
     if (kind === 'cache' || kind === 'all') {
       await ses.clearCache()
@@ -915,8 +920,13 @@ function registerIpc(): void {
   })
   handleChannel(IPC.extensionsGetDeveloperMode, () => extensionManager?.developerMode() ?? false)
 
+  handleChannel(IPC.loginRecordsStatus, () => loginRecordStore.status())
+  handleChannel(IPC.loginRecordsList, () => loginRecordStore.list())
+  handleChannel(IPC.loginRecordsRemove, (site: string) => loginRecordStore.removeSite(String(site ?? '')))
+  handleChannel(IPC.loginRecordsClear, () => loginRecordStore.clear())
+
   handleChannel(IPC.settingsGet, () => settingsStore.get())
-  handleChannel(IPC.settingsUpdate, (patch: Partial<Settings>) => {
+  handleChannel(IPC.settingsUpdate, async (patch: Partial<Settings>) => {
     if (!patch || typeof patch !== 'object') throw new Error('无效的设置')
     if (typeof patch.downloadDir === 'string') {
       const dir = patch.downloadDir.trim()
@@ -929,7 +939,11 @@ function registerIpc(): void {
       }
       patch = { ...patch, downloadDir: dir }
     }
+    const wasLoginRecordsEnabled = settingsStore.get().loginRecordsEnabled
     const next = settingsStore.update(patch)
+    if (patch.loginRecordsEnabled !== undefined && next.loginRecordsEnabled !== wasLoginRecordsEnabled) {
+      await loginRecordStore.setEnabled(next.loginRecordsEnabled, currentSession)
+    }
     applyTheme()
     broadcastSettings()
     return next
@@ -1144,6 +1158,7 @@ function flushStores(): void {
   stores.history.flush()
   stores.downloads.flush()
   stores.passwords.flush()
+  stores.loginRecords.flush()
   stores.permissions.flush()
   stores.session.flush()
   stores.extensions.flush()
@@ -1155,6 +1170,7 @@ async function performClearOnExit(): Promise<void> {
   if (clear.history) stores.history.clear('all')
   if (clear.cookies) {
     await ses.clearStorageData({ storages: ['cookies'] })
+    await stores.loginRecords.clear()
   }
   if (clear.cache) {
     await ses.clearCache()
@@ -1188,6 +1204,11 @@ async function bootstrap(): Promise<void> {
     history: new HistoryStore(dataLocation.dir),
     downloads: new DownloadsStore(dataLocation.dir),
     passwords: new PasswordsStore(dataLocation.dir, dataLocation.portable),
+    loginRecords: new LoginRecordsStore(
+      dataLocation.dir,
+      dataLocation.portable,
+      settings.get().loginRecordsEnabled
+    ),
     permissions: new PermissionsStore(dataLocation.dir),
     session: new SessionStore(dataLocation.dir),
     extensions: new ExtensionStore(dataLocation.dir)
@@ -1195,6 +1216,12 @@ async function bootstrap(): Promise<void> {
   ses = session.fromPartition('persist:main')
   configureSession(ses)
   attachPasskeyHandler(ses)
+  try {
+    await stores.loginRecords.restore(ses)
+    await stores.loginRecords.attach(ses)
+  } catch (error) {
+    console.error('登录记录初始化失败', error)
+  }
   windowState = new WindowStateKeeper(dataLocation.dir)
 
   ses.webRequest.onBeforeRequest((details, callback) => {
@@ -1284,6 +1311,7 @@ if (!gotLock) {
   app.on('will-quit', () => {
     permissionManager?.dispose()
     extensionManager?.dispose()
+    stores?.loginRecords.dispose()
     flushStores()
   })
 

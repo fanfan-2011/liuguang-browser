@@ -12,6 +12,7 @@
 ├─ 内部页：PDF 阅读器 / 新标签页 / 设置 / 历史 / 下载 / 收藏 / 密码 / 关于
 ├─ persist:main 会话：Cookie、缓存、权限、下载、WebAuthn、扩展
 ├─ 扩展：session.extensions.loadExtension，弹出页/选项页独立 BrowserWindow
+├─ 便携版登录记录：AES-256-GCM Cookie 仓库，启动时恢复到 persist:main
 └─ JSON 数据层 + safeStorage / 便携密码库
 ```
 
@@ -30,8 +31,9 @@
 | `src/main/index.ts` | 应用生命周期、窗口、IPC、会话、快捷键、右键菜单、PDF 载入/保存/打印、打印机列表与系统对话框、通行密钥桥接 |
 | `src/main/window-state.ts` | 窗口位置/大小/最大化状态持久化 |
 | `src/main/stores/json-store.ts` | 通用 JSON 存储：默认值合并、损坏备份、临时文件+rename 原子写 |
-| `src/main/stores/*.ts` | 设置、书签、历史、下载、密码、权限、会话 |
+| `src/main/stores/*.ts` | 设置、书签、历史、下载、密码、登录记录、权限、会话 |
 | `src/main/stores/password-crypto.ts` | 便携密码库 scrypt 派生与 AES-256-GCM 加解密 |
+| `src/main/stores/login-records.ts` | 便携版 Cookie 加密镜像：AES-256-GCM 仓库、启动恢复、Cookie 变化监听、按站点删除 |
 | `src/main/extensions/manager.ts` | 扩展导入/更新/删除、加载到会话、工具栏固定、快捷键、弹出页与选项页窗口 |
 | `src/main/extensions/manifest.ts` | 扩展清单解析、本地化名称/描述、权限分类、页面路径与图标解析 |
 | `src/main/extensions/archive.ts` | `.crx` 头解析、Zip 安全解包、暂存目录文件复制与清单根定位 |
@@ -76,6 +78,14 @@
 5. 页面加载完成时，主进程按 origin 返回匹配项；渲染进程调用 `reveal` 取明文，再通过 `webview.send('lg:password-fill')` 回填空字段。匹配到多个账号时，content preload 显示账号选择浮层，选择后填充。
 6. 列表接口只返回用户名、站点、时间等公开字段；明文仅在“显示/复制”时按需解密。
 7. 便携版首次保存密码时设置主密码（至少 8 位），旧 DPAPI 条目会迁移进密码库并把原文件改名为 `passwords.json.dpapi-backup`。密码库锁定时 `reveal` / `save` 返回 `VAULT_LOCKED`，界面弹出解锁框，解锁后自动重试挂起的自动填充或保存。
+
+### 登录记录（仅便携版）
+
+1. 检测到便携模式且设置开关打开时，`LoginRecordsStore` 读取 `login-records.key`（不存在则生成 32 字节随机密钥），解密 `login-records.json`。
+2. 启动时先调用 `restore(persist:main)`，用 `session.cookies.set()` 把仓库中的 Cookie 写回；host-only Cookie 不传 domain，会话 Cookie 不传 expirationDate，`no_restriction` 强制 secure。
+3. `attach()` 监听 `session.cookies.on('changed')`：新增/更新写入仓库，`cause` 为 `expired`/`evicted` 且值为空时删除。仓库按注册域名（去掉前导点、小写）分组，以 domain + path + name 去重。
+4. 写入经 800ms 防抖，临时文件 + rename 落盘；损坏文件备份为 `.corrupt-<时间戳>` 并回退空仓库。
+5. 设置页通过 `loginRecords.status/list/remove/clear` 查看站点、按站点删除或全部清除；删除只改仓库，不调用 `cookies.remove`，因此当前浏览器不会退出登录。关闭开关会移除监听并停止记录。
 
 ### 翻译
 
@@ -138,6 +148,7 @@
 - 外链、`window.open` 不新建不受控窗口，而是转成普通标签。
 - 用户数据目录可被 `LIUGUANG_USER_DATA` 覆盖，仅用于测试隔离；打包版默认不使用。
 - 便携密码库使用 scrypt（N=32768、r=8、p=1）派生 256 位密钥，AES-256-GCM 加密，verifier 用 `timingSafeEqual` 校验；主密码与明文不落盘。
+- 便携版登录记录使用独立 32 字节密钥与 AES-256-GCM 加密，密钥与密文同放 `Data`，不绑定 Windows 账户；启动时通过 `session.cookies.set` 恢复到 `persist:main`，HttpOnly/会话 Cookie 由主进程处理，页面脚本无法读取仓库。删除记录只删除仓库条目，不清理当前会话 Cookie。
 - 翻译请求只发送待翻译文本与语言代码，不发送 Cookie 或其他浏览数据。
 - PDF 文件由主进程读取后以字节传给阅读器；渲染进程不获得任意文件系统权限。
 - 打印 HTML 写入临时目录，大小上限 120 MB，打印完成后延迟删除；打印机列表只读取系统名称与默认标记。
@@ -160,6 +171,8 @@
 | `passwords.json` | 安装版：用户名、origin、DPAPI 加密后的密码密文 |
 | `passwords-vault.json` | 便携版：salt、verifier 与 AES-256-GCM 加密的账号条目 |
 | `passwords.json.dpapi-backup` | 便携版首次创建密码库后保留的旧 DPAPI 文件 |
+| `login-records.json` | 便携版：AES-256-GCM 加密的 Cookie 仓库（按域名分组） |
+| `login-records.key` | 便携版：登录记录加密密钥（32 字节） |
 | `permissions.json` | 按 origin + 权限保存的 allow/block |
 | `extensions.json` | 已安装扩展的稳定 key、目录、启用/固定状态、快捷键与清单快照 |
 | `extensions/<key>/` | 解包后的扩展文件；`.staging/` 用于导入、更新备份与失败回滚 |
@@ -181,6 +194,7 @@
 - 使用 webview 而非 WebContentsView：开发成本低、覆盖层容易实现；代价是每个标签一个 guest 进程，内存占用高于共享进程方案。
 - 内部页与浏览器外壳同 renderer：路由简单、API 直连；代价是内部页不属于独立安全域。
 - 密码抓取在网页 preload 中进行：兼容性好；但不是完整的密码管理器，不处理验证码、多步登录和 iframe 登录。
+- 便携版登录记录只镜像 Cookie，不包含 localStorage/IndexedDB、设备指纹与站点风控状态；跨机后个别站点仍可能要求重新登录或二次验证。密钥与密文同放 `Data`，没有主密码保护。
 - 便携版密码库依赖主密码：可跨机迁移，但忘记主密码无法恢复；安装版保持 DPAPI，换机后密码不可解密。
 - 翻译依赖必应在线接口：离线不可用，接口变动可能影响结果；不翻译 iframe 与图片内文字。
 - PDF 批注在保存时展平，不能像标准 PDF 注释对象那样再次编辑；文档翻译只显示译文，不回写页面。

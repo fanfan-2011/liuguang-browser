@@ -13,6 +13,8 @@ import type {
   HistoryQuery,
   HistoryRange,
   HistoryResult,
+  LoginRecordSite,
+  LoginRecordStatus,
   PasswordInput,
   PasswordPublic,
   PasswordVaultStatus,
@@ -102,6 +104,12 @@ const api: LiuguangApi = {
     deleteFile: (id: string) => ipcRenderer.invoke(IPC.downloadsDelete, id) as Promise<void>,
     clear: () => ipcRenderer.invoke(IPC.downloadsClear) as Promise<void>,
     onChanged: (cb) => on<[DownloadEvent]>(IPC.downloadsChanged, cb)
+  },
+  loginRecords: {
+    status: () => ipcRenderer.invoke(IPC.loginRecordsStatus) as Promise<LoginRecordStatus>,
+    list: () => ipcRenderer.invoke(IPC.loginRecordsList) as Promise<LoginRecordSite[]>,
+    remove: (site: string) => ipcRenderer.invoke(IPC.loginRecordsRemove, site) as Promise<LoginRecordStatus>,
+    clear: () => ipcRenderer.invoke(IPC.loginRecordsClear) as Promise<LoginRecordStatus>
   },
   passwords: {
     list: () => ipcRenderer.invoke(IPC.passwordsList) as Promise<PasswordPublic[]>,

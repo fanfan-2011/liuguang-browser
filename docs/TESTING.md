@@ -1,8 +1,8 @@
 # 测试报告
 
-测试日期：2026-12-05  
+测试日期：2026-12-07  
 测试环境：Windows 10 专业版 19045 x64、Node.js 24.19.0、npm 11.17.0  
-应用版本：流光浏览器 1.3.0（Electron 45.6.0 / Chromium 156.0.8078.114）
+应用版本：流光浏览器 1.4.0（Electron 45.6.0 / Chromium 156.0.8078.114）
 
 ## 自动化测试
 
@@ -12,7 +12,7 @@
 npm test
 ```
 
-结果：**14 个测试文件、82 个用例全部通过**。
+结果：**15 个测试文件、88 个用例全部通过**。
 
 覆盖内容：
 
@@ -23,6 +23,7 @@ npm test
 - `tests/unit/translate.test.ts`：语言代码映射、目标语言校验与搜索页标签
 - `tests/unit/password-crypto.test.ts`：便携密码库加解密、错误主密码、密文篡改检测、IV 唯一性
 - `tests/unit/passwords-store.test.ts`：便携密码库创建/保存/锁定/重开/解锁、DPAPI 旧条目迁移并保留备份
+- `tests/unit/login-records-store.test.ts`：AES-256-GCM 落盘与重载、HttpOnly/host-only/会话 Cookie 恢复、Cookie 变化增删、按站点删除与清空不影响 live Cookie、非便携禁用与关闭开关移除监听、损坏仓库备份
 - `tests/unit/pdf.test.ts`：PDF URL、本地路径、附件响应与内部阅读器路由
 - `tests/unit/print.test.ts`：页码范围解析与校验、奇偶页、区间折叠、每张纸页数分组、纸张尺寸
 - `tests/unit/extensions-shared.test.ts`：快捷键规范化、保留键判断、键盘事件与输入法事件匹配
@@ -38,7 +39,7 @@ npm run build
 npm run test:e2e
 ```
 
-结果：**19 个用例全部通过**。
+结果：**20 个用例全部通过**。
 
 覆盖内容：
 
@@ -61,6 +62,7 @@ npm run test:e2e
 17. 触屏 PDF：双指张开使阅读器缩放到 150% 以上且焦点滚动生效，单指上拖产生滚动位移
 18. 触屏标签：长按 650ms 打开标签菜单，触摸拖动把“设置”标签移到首位，触摸关闭按钮减少标签数量
 19. 触屏网页：独立应用实例与本地页面，通过 CDP 双指手势让网页缩放因子超过 1.15
+20. 便携版登录记录：实例 A 写入 HttpOnly Cookie 并加密落盘，仅复制 `login-records.json`/`login-records.key` 到实例 B 后恢复登录；设置页显示站点，按站点删除后仓库清空且当前浏览器 Cookie 仍在
 
 说明：Playwright 对 Electron `webview` guest 的 `fill` 不会真正写入输入框，因此密码用例使用原生 value setter + input 事件模拟用户输入；快捷键用例通过主进程 `sendInputEvent` 走真实的 `before-input-event` 路径。两者都不是产品代码的特例。
 
@@ -75,8 +77,8 @@ npm run verify
 
 产物：
 
-- `release/流光浏览器-1.3.0-安装包.exe`
-- `release/流光浏览器-1.3.0-便携版.zip`
+- `release/流光浏览器-1.4.0-安装包.exe`
+- `release/流光浏览器-1.4.0-便携版.zip`
 - `release/win-unpacked/流光浏览器.exe`
 
 `npm run verify` 会检查文件是否存在、大小是否正常、计算 SHA-256，确认便携 zip 包含 `.portable` 与 `resources/app.asar`，并检查 `app.asar` 内含 `fflate`（扩展导入依赖）。
@@ -86,7 +88,7 @@ npm run verify
 通过 Playwright 启动 `release/win-unpacked/流光浏览器.exe`：
 
 - 主窗口 1280×820，`.app-shell` 正常渲染
-- `app.info()` 返回 version 1.3.0、Electron 45.6.0、Chromium 156.0.8078.114、Node 24.23.0
+- `app.info()` 返回 version 1.4.0、Electron 45.6.0、Chromium 156.0.8078.114、Node 24.23.0
 - 数据目录为 `%APPDATA%\流光浏览器`
 - 地址栏打开 example.com，页面加载，标签标题更新
 
@@ -106,7 +108,8 @@ npm run verify
 - 首次保存密码时弹出主密码设置框，设置后密码写入 `passwords-vault.json`
 - 重启后密码库为锁定状态，解锁后旧账号可自动填充
 - 运行 `node scripts/smoke-portable-vault.mjs` 完整验证：复制程序到临时目录并写入 `.portable`、首次启动、设置主密码、新增账号、立即锁定、错误主密码被拒绝、密文落盘不含明文、把整个程序目录改名后重启仍会自动弹出解锁框且账号保留（跨目录迁移）
-- 运行 `node scripts/smoke-portable-zip.mjs` 直接解压发布的便携 zip 到临时目录：校验顶层目录与 `.portable`/exe、启动后 `app.info()` 版本为 1.3.0、`portable=true`，且 `userData` 位于解压目录的 `Data`
+- 运行 `node scripts/smoke-portable-zip.mjs` 直接解压发布的便携 zip 到临时目录：校验顶层目录与 `.portable`/exe、启动后 `app.info()` 版本为 1.4.0、`portable=true`，且 `userData` 位于解压目录的 `Data`
+- 登录记录跨数据目录：`tests/e2e/login-records.spec.ts` 在便携模式下写入 HttpOnly Cookie，只复制 `login-records.json` 与 `login-records.key` 到第二个数据目录（不复制 Chromium profile），新实例仍携带登录 Cookie；设置页按站点删除后仓库清空，当前实例 Cookie 保持不变
 - 若 `Data` 不可写，程序会提示“无法使用便携数据目录”并退出，不回退 AppData（代码路径，未单独做只读介质实测）
 
 ### 安装/卸载
@@ -114,16 +117,16 @@ npm run verify
 使用安装包静默安装到临时目录：
 
 ```powershell
-Start-Process .\release\流光浏览器-1.3.0-安装包.exe -ArgumentList '/S','/D=D:\...\install-test' -Wait
+Start-Process .\release\流光浏览器-1.4.0-安装包.exe -ArgumentList '/S','/D=D:\...\install-test' -Wait
 ```
 
 验证：
 
 - 安装目录生成 `流光浏览器.exe`、`resources/app.asar`、卸载程序
 - 开始菜单快捷方式与桌面快捷方式创建成功（桌面路径可能被系统重定向）
-- HKCU 卸载注册项显示 DisplayName = 流光浏览器、DisplayVersion = 1.3.0
+- HKCU 卸载注册项显示 DisplayName = 流光浏览器、DisplayVersion = 1.4.0
 - `.pdf` 文件关联注册到安装目录的 `流光浏览器.exe`，当前默认打开方式仍由系统用户选择决定
-- 运行 `node scripts/smoke-installed.mjs` 启动安装版：`app.info()` 返回 version 1.3.0、Electron 45.6.0、Chromium 156.0.8078.114、Node 24.23.0，`portable=false`，数据目录为 `%APPDATA%\流光浏览器`，并实际加载 example.com
+- 运行 `node scripts/smoke-installed.mjs` 启动安装版：`app.info()` 返回 version 1.4.0、Electron 45.6.0、Chromium 156.0.8078.114、Node 24.23.0，`portable=false`，数据目录为 `%APPDATA%\流光浏览器`，并实际加载 example.com
 - `node scripts/smoke-installed-pdf.mjs` 带 PDF 路径启动安装版，PDF 标签被激活并完成首屏渲染
 - 静默卸载后安装目录、开始菜单/桌面快捷方式、HKCU 注册项与 `.pdf` 关联项均被删除
 - `%APPDATA%\流光浏览器` 按配置保留（`deleteAppDataOnUninstall: false`）

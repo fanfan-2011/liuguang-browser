@@ -57,7 +57,8 @@ const DEFAULT_SETTINGS: Settings = {
   translateEnabled: true,
   translateTarget: 'auto',
   downloadsButtonVisible: true,
-  pdfOpenInViewer: true
+  pdfOpenInViewer: true,
+  loginRecordsEnabled: true
 }
 
 const BrowserContext = createContext<BrowserContextValue | null>(null)
